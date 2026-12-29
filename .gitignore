@@ -1,0 +1,27 @@
+# Build & packaging outputs
+build/
+dist/
+node_modules/
+src-tauri/target/
+installer/windows/sfx/target/
+*.crx
+*.pem
+bin/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Reference & local scratch
+reference/
+work/
+OmniGrabRecordings/
+*.log
+.DS_Store
+Thumbs.db
+
+# Local generated IDs
+extension/EXTENSION_ID.txt

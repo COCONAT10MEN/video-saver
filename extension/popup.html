@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Video Saver</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="hdr">
+    <div class="brand">
+      <img src="icons/icon32.png" alt="">
+      <span class="brand-name">Video Saver</span>
+      <span class="hdr-count" id="hdr-count"></span>
+    </div>
+    <nav class="seg" aria-label="Views">
+      <button class="seg-btn active" data-tab="videos">Videos</button>
+      <button class="seg-btn" data-tab="downloads">Downloads<span class="count-pill" id="dl-count" hidden>0</span></button>
+    </nav>
+  </header>
+
+  <main class="main">
+    <!-- VIDEOS TAB -->
+    <section class="pane active" id="pane-videos">
+      <div class="prog-box" id="save-prog">
+        <div class="prog-top">
+          <span class="prog-label"><i class="rec-dot" id="save-dot" hidden></i><span id="save-phase">Working</span></span>
+          <span class="prog-pct" id="save-pct">0%</span>
+        </div>
+        <div class="bar"><i id="save-bar"></i></div>
+        <div class="prog-foot">
+          <span id="save-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>
+          <button class="btn-stop" id="btn-stop-inline">Stop</button>
+        </div>
+      </div>
+
+      <div class="msg" id="status-msg"></div>
+      <div id="cards-container"><div class="skel"></div></div>
+    </section>
+
+    <!-- DOWNLOADS TAB -->
+    <section class="pane" id="pane-downloads">
+      <div class="prog-box" id="dl-active">
+        <div class="prog-top">
+          <span class="prog-label"><i class="rec-dot" id="dl-dot" hidden></i><span id="dl-title"></span></span>
+          <span class="prog-pct" id="dl-pct">0%</span>
+        </div>
+        <div class="bar"><i id="dl-bar"></i></div>
+        <div class="prog-foot">
+          <span id="dl-phase"></span>
+          <button class="btn-stop" id="btn-stop">Stop</button>
+        </div>
+      </div>
+
+      <div id="queue-wrap" style="display:none;flex-direction:column;gap:6px">
+        <div class="sec-head">
+          <span>Queue</span>
+          <button class="link-btn" id="btn-clear-q">Clear</button>
+        </div>
+        <div class="list" id="queue-list"></div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <div class="sec-head">
+          <span>Saved</span>
+          <button class="link-btn" id="btn-open-root">Open folder</button>
+        </div>
+        <div class="list" id="history-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- PREVIEW MODAL -->
+  <div class="modal" id="preview-modal" role="dialog" aria-modal="true">
+    <div class="modal-hdr">
+      <span>Preview</span>
+      <button class="btn-icon tiny" id="modal-close" title="Close">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="modal-media" id="modal-media"></div>
+    <label class="modal-field">
+      <span>File name</span>
+      <input type="text" id="modal-title-input" placeholder="Video name">
+    </label>
+    <button class="btn-cta" id="modal-save-btn" style="flex:0 0 38px">Save</button>
+  </div>
+
+  <footer class="ftr">
+    <button class="link-btn" id="btn-open-app" title="Open Video Saver Desktop App">Open App</button>
+    <div class="ftr-right">
+      <label class="mini-toggle" title="Show floating button on video pages">
+        <input type="checkbox" id="pref-widget" checked> Page button
+      </label>
+      <span class="helper-state" id="helper-state" title="Local helper service">
+        <i class="helper-dot" id="helper-dot"></i>
+        <span id="helper-label">Offline</span>
+      </span>
+    </div>
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>

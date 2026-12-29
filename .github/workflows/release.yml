@@ -1,0 +1,190 @@
+name: Build & Release Video Saver
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Linux deps
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev pkg-config ffmpeg
+      - name: Install FFmpeg (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg -y --no-progress
+      - name: Install JS deps & build frontend
+        run: npm ci && npm run build
+      - name: Run Rust unit tests (app + setup launcher)
+        run: |
+          cargo test --manifest-path src-tauri/Cargo.toml
+          cargo test --manifest-path installer/windows/sfx/Cargo.toml
+
+  build-windows:
+    name: Build Windows Setup.exe
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install FFmpeg
+        run: choco install ffmpeg -y --no-progress
+      - name: Build frontend, app, and Windows SFX launcher
+        run: |
+          npm ci && npm run build
+          cargo build --release --features custom-protocol --manifest-path src-tauri/Cargo.toml
+          cargo build --release --manifest-path installer/windows/sfx/Cargo.toml
+      - name: Stage Windows bundle, pack CRX3, and pack custom Setup.exe
+        shell: pwsh
+        env:
+          CRX_SIGNING_KEY_B64: ${{ secrets.CRX_SIGNING_KEY_B64 }}
+        run: |
+          $stage = "build\stage\VideoSaver"
+          New-Item -ItemType Directory -Force -Path "$stage\bin" | Out-Null
+          New-Item -ItemType Directory -Force -Path "dist" | Out-Null
+          Copy-Item "src-tauri\target\release\video-saver.exe" "$stage\VideoSaver.exe"
+          Copy-Item -Recurse "extension" "$stage\extension"
+          $ff = Get-ChildItem -Path "C:\ProgramData\chocolatey\lib" -Filter "ffmpeg.exe" -Recurse | Where-Object { $_.Length -gt 10MB } | Select-Object -First 1
+          $fp = Get-ChildItem -Path "C:\ProgramData\chocolatey\lib" -Filter "ffprobe.exe" -Recurse | Where-Object { $_.Length -gt 10MB } | Select-Object -First 1
+          if (-not $ff -or -not $fp) { throw "Real FFmpeg/FFprobe binaries (>10 MB) not found under C:\ProgramData\chocolatey\lib" }
+          Copy-Item $ff.FullName "$stage\bin\ffmpeg.exe"
+          Copy-Item $fp.FullName "$stage\bin\ffprobe.exe"
+          Get-ChildItem -Path $ff.DirectoryName -Filter "*.dll" | ForEach-Object { Copy-Item $_.FullName "$stage\bin\" }
+          Write-Host "Bundled ffmpeg.exe ($($ff.Length) bytes) & ffprobe.exe ($($fp.Length) bytes)"
+          $ffVer = & "$stage\bin\ffmpeg.exe" -version
+          if ($LASTEXITCODE -ne 0) { throw "Bundled ffmpeg.exe failed to run ($LASTEXITCODE)" }
+          Write-Host $ffVer[0]
+          $fpVer = & "$stage\bin\ffprobe.exe" -version
+          if ($LASTEXITCODE -ne 0) { throw "Bundled ffprobe.exe failed to run ($LASTEXITCODE)" }
+          Write-Host $fpVer[0]
+
+          $p1 = Start-Process -FilePath "$stage\VideoSaver.exe" -ArgumentList "--pack-crx", "$stage\extension", "$stage\omnigrab.crx", "$stage\updates.xml" -Wait -PassThru -NoNewWindow
+          if ($p1.ExitCode -ne 0) { throw "CRX3 pack failed with exit code $($p1.ExitCode)" }
+
+          $setupExe = "dist\VideoSaver-Setup-1.0.0.exe"
+          $p2 = Start-Process -FilePath "installer\windows\sfx\target\release\video-saver-setup.exe" -ArgumentList "--pack", "installer\windows\sfx\target\release\video-saver-setup.exe", $stage, $setupExe -Wait -PassThru -NoNewWindow
+          if ($p2.ExitCode -ne 0) { throw "SFX pack failed with exit code $($p2.ExitCode)" }
+
+          $p3 = Start-Process -FilePath $setupExe -ArgumentList "--verify-payload" -Wait -PassThru -NoNewWindow
+          if ($p3.ExitCode -ne 0) { throw "SFX payload verification failed with exit code $($p3.ExitCode)" }
+          Write-Host "Windows SFX Setup.exe built and verified: $((Get-Item $setupExe).Length) bytes"
+      - name: Smoke test Windows headless engine
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "build\stage\VideoSaver\VideoSaver.exe" -ArgumentList "--headless-engine" -PassThru
+          try {
+            $ok = $false
+            for ($i = 0; $i -lt 20; $i++) {
+              Start-Sleep -Milliseconds 500
+              try {
+                $r = Invoke-RestMethod -Uri "http://127.0.0.1:8782/app/info" -TimeoutSec 2
+                if ($r.ok -and $r.device) { $ok = $true; break }
+              } catch {}
+            }
+            if (-not $ok) { throw "VideoSaver.exe did not answer /app/info" }
+            Write-Host "Windows native smoke test OK"
+          } finally {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: dist/VideoSaver-Setup-*.exe
+
+  build-linux:
+    name: Build Linux Release Bundle
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install system deps
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev pkg-config ffmpeg
+      - name: Build frontend & Rust release binary
+        run: |
+          npm ci && npm run build
+          cargo build --release --features custom-protocol --manifest-path src-tauri/Cargo.toml
+      - name: Stage Linux bundle & pack CRX3
+        env:
+          CRX_SIGNING_KEY_B64: ${{ secrets.CRX_SIGNING_KEY_B64 }}
+        run: |
+          STAGE="build/stage/VideoSaver"
+          mkdir -p "$STAGE"
+          cp src-tauri/target/release/video-saver "$STAGE/VideoSaver"
+          chmod 755 "$STAGE/VideoSaver"
+          cp -a extension "$STAGE/extension"
+          cp installer/linux/install.sh "$STAGE/install.sh"
+          chmod 755 "$STAGE/install.sh"
+          "$STAGE/VideoSaver" --pack-crx "$STAGE/extension" "$STAGE/omnigrab.crx" "$STAGE/updates.xml"
+      - name: Smoke test Linux headless engine
+        run: |
+          build/stage/VideoSaver/VideoSaver --headless-engine &
+          PID=$!
+          OK=0
+          for i in $(seq 1 20); do
+            sleep 0.5
+            if curl -fsS http://127.0.0.1:8782/app/info | grep -q '"device"'; then
+              OK=1
+              break
+            fi
+          done
+          kill $PID 2>/dev/null || true
+          wait $PID 2>/dev/null || true
+          test "$OK" -eq 1
+          echo "Linux native smoke test OK"
+      - name: Package Linux tar.gz
+        run: |
+          mkdir -p dist
+          tar -C build/stage -czf dist/VideoSaver-Linux-1.0.0.tar.gz VideoSaver
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-bundle
+          path: dist/VideoSaver-Linux-*.tar.gz
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-windows, build-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Collect assets & checksums
+        run: |
+          mkdir -p release_assets
+          cp artifacts/*/* release_assets/
+          cd release_assets && sha256sum * > SHA256SUMS.txt
+          ls -la
+      - uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: release_assets/*

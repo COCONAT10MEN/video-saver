@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Video Saver — Recording</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 40px 20px;
+      background: #141416;
+      color: #f4f4f5;
+      font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+      max-width: 560px;
+      margin-inline: auto;
+    }
+    h1 { font-size: 18px; font-weight: 600; margin: 0 0 4px; letter-spacing: -0.01em; }
+    .sub { color: #a1a1aa; font-size: 13px; margin-bottom: 20px; }
+    .card {
+      background: #1c1c1f;
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 12px;
+      overflow: hidden;
+      margin-bottom: 14px;
+    }
+    .sec {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    .sec:last-child { border-bottom: 0; }
+    .sec-title { font-weight: 500; font-size: 13.5px; }
+    .sec-sub { font-size: 12px; color: #71717a; font-variant-numeric: tabular-nums; }
+    button {
+      border: 0;
+      border-radius: 8px;
+      padding: 7px 14px;
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      background: #f4f4f5;
+      color: #111113;
+    }
+    button:hover { background: #ffffff; }
+    button:disabled { opacity: 0.45; cursor: default; }
+    button.stop {
+      width: 100%;
+      background: #1c1c1f;
+      color: #f4f4f5;
+      border: 1px solid rgba(255,255,255,0.12);
+      padding: 10px;
+    }
+    button.stop:hover { background: #242428; }
+    #status { margin-top: 12px; color: #a1a1aa; font-size: 13px; text-align: center; }
+    .ftr { text-align: center; color: #52525b; font-size: 12px; margin-top: 28px; }
+  </style>
+</head>
+<body>
+  <h1>Recording</h1>
+  <div class="sub" id="job-info">Loading...</div>
+
+  <div class="card" id="sections"></div>
+
+  <button class="stop" id="stop-all">Stop &amp; save</button>
+  <div id="status"></div>
+
+  <div class="ftr">by COCONAT10MEN</div>
+  <script src="recorder.js"></script>
+</body>
+</html>
